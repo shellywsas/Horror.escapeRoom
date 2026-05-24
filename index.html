@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>חדר בריחה: המוסד הנטוש</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;900&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap');
+        
+        body {
+            font-family: 'Heebo', sans-serif;
+            background-color: #050505;
+            color: #fff;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 1000px;
+            aspect-ratio: 16 / 9;
+            background-color: #111;
+            position: relative;
+            box-shadow: 0 0 50px rgba(0,0,0,1);
+            overflow: hidden;
+            border: 2px solid #222;
+        }
+
+        /* Hover effects for interactive objects */
+        .interactive { cursor: pointer; transition: all 0.2s ease; }
+        .interactive:hover { filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.4)) brightness(1.2); }
+        
+        /* Animations */
+        .pulse-red { animation: pulseRed 1.5s infinite; }
+        @keyframes pulseRed {
+            0% { fill: #500; filter: drop-shadow(0 0 0px #f00); }
+            50% { fill: #f00; filter: drop-shadow(0 0 10px #f00); }
+            100% { fill: #500; filter: drop-shadow(0 0 0px #f00); }
+        }
+
+        .shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        /* Dark edges */
+        #vignette {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at center, transparent 30%, rgba(0,0,0,0.95) 100%);
+            pointer-events: none; z-index: 10;
+        }
+
+        .zoom-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.95); z-index: 50; /* High z-index */
+            display: none; justify-content: center; align-items: center;
+        }
+        .zoom-overlay.active { display: flex; }
+        
+        .close-btn {
+            position: absolute; top: 20px; right: 20px; background: none; border: none;
+            color: white; font-size: 3rem; cursor: pointer; z-index: 60; transition: transform 0.2s;
+        }
+        .close-btn:hover { transform: scale(1.2); color: #f43f5e; }
+
+        /* UI Overlays */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 40; display: flex; flex-direction: column; justify-content: space-between;
+        }
+
+        #top-bar { display: flex; justify-content: flex-end; padding: 20px; }
+        #timer-display {
+            background: rgba(0,0,0,0.8); border: 2px solid #444; padding: 10px 20px;
+            border-radius: 8px; font-family: monospace; font-size: 1.5rem; color: #10b981;
+        }
+        #timer-display.danger { color: #ef4444; animation: pulseRed 1s infinite; border-color: #ef4444; }
+
+        #inventory-bar {
+            background: linear-gradient(to top, rgba(0,0,0,0.95), transparent);
+            padding: 20px; padding-bottom: 30px; display: flex; justify-content: center; gap: 15px; pointer-events: auto;
+        }
+        .inv-slot {
+            width: 70px; height: 70px; background-color: rgba(30, 30, 30, 0.9);
+            border: 2px solid #555; border-radius: 8px; display: flex; justify-content: center; align-items: center;
+            cursor: pointer; transition: all 0.2s;
+        }
+        .inv-slot:hover { border-color: #aaa; background-color: rgba(50, 50, 50, 0.9); }
+        .inv-slot.selected { border-color: #10b981; box-shadow: 0 0 20px rgba(16, 185, 129, 0.6); transform: translateY(-10px); }
+
+        #toast {
+            position: absolute; top: 80px; left: 50%; transform: translateX(-50%);
+            background-color: rgba(0,0,0,0.9); border: 2px solid #555; padding: 15px 30px;
+            border-radius: 20px; color: white; font-size: 1.4rem; font-weight: bold; opacity: 0; 
+            transition: opacity 0.3s; z-index: 9999; /* Highest to be always visible */
+            pointer-events: none; text-align: center; box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+        #toast.show { opacity: 1; }
+
+        .scene { display: none; width: 100%; height: 100%; }
+        .scene.active { display: block; }
+        
+        .wire { cursor: pointer; stroke-width: 16px; transition: all 0.3s ease; pointer-events: stroke; fill: none; filter: drop-shadow(0 8px 6px rgba(0,0,0,0.9)); }
+        .wire:hover { filter: drop-shadow(0 0 10px currentColor) brightness(1.5); stroke-width: 22px; }
+        .wire.cut { opacity: 0.2; pointer-events: none; filter: none; }
+
+        .fullscreen-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        
+        <div id="ui-layer">
+            <div id="top-bar">
+                <div id="timer-display">05:00</div>
+            </div>
+            <div id="inventory-bar"></div>
+        </div>
+        
+        <div id="toast"></div>
+
+        <svg class="scene active" id="scene-cell" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice">
+            <!-- Background Walls & Floor -->
+            <rect width="1000" height="600" fill="#0d0d12" />
+            <polygon points="0,450 1000,450 1000,600 0,600" fill="#15151a" stroke="#050505" stroke-width="2" />
+            <line x1="0" y1="450" x2="1000" y2="450" stroke="#000" stroke-width="8" />
+            
+            <line x1="250" y1="0" x2="250" y2="450" stroke="#000" stroke-width="6" opacity="0.8"/>
+            <polygon points="0,0 250,0 250,450 0,450" fill="#111116" />
+            <line x1="750" y1="0" x2="750" y2="450" stroke="#000" stroke-width="6" opacity="0.8"/>
+            <polygon points="750,0 1000,0 1000,450 750,450" fill="#111116" />
+
+            <!-- Main Door -->
+            <g id="main-door" stroke="#000">
+                <rect x="385" y="135" width="230" height="315" fill="#1a1a24" stroke-width="4"/>
+                <rect x="400" y="150" width="200" height="300" fill="#2d3748" stroke-width="2"/>
+                <line x1="420" y1="170" x2="580" y2="170" stroke="#1a202c" stroke-width="2"/>
+                <line x1="420" y1="430" x2="580" y2="430" stroke="#1a202c" stroke-width="2"/>
+            </g>
+
+            <!-- LEFT: BED -->
+            <g class="interactive" onclick="openZoom('bed')">
+                <rect x="10" y="330" width="220" height="150" fill="transparent" stroke="none" /> <!-- CLICK CATCHER -->
+                <rect x="30" y="380" width="180" height="30" fill="#1a202c" stroke="#000" stroke-width="2" />
+                <rect x="40" y="410" width="15" height="40" fill="#111" />
+                <rect x="180" y="410" width="15" height="40" fill="#111" />
+                <path d="M 25 360 L 205 360 L 210 390 L 20 390 Z" fill="#4a5568" stroke="#2d3748" />
+                <rect x="140" y="345" width="50" height="20" fill="#718096" rx="8" />
+            </g>
+
+            <!-- RIGHT: DESK -->
+            <g class="interactive" onclick="openZoom('desk')">
+                <rect x="760" y="320" width="220" height="150" fill="transparent" stroke="none" /> <!-- CLICK CATCHER -->
+                <rect x="780" y="340" width="180" height="20" fill="#4a5568" stroke="#1a202c" stroke-width="3" />
+                <rect x="790" y="360" width="10" height="90" fill="#2d3748" />
+                <rect x="940" y="360" width="10" height="90" fill="#2d3748" />
+                <rect x="810" y="360" width="120" height="30" fill="#3a4556" stroke="#1a202c" stroke-width="2" />
+            </g>
+            
+            <!-- Note on desk (Main Room) -->
+            <g class="interactive" onclick="openZoom('note')">
+                <rect x="810" y="310" width="70" height="50" fill="transparent" stroke="none" /> <!-- CLICK CATCHER -->
+                <rect x="830" y="335" width="30" height="15" fill="#fef3c7" transform="rotate(-10 830 335)" />
+            </g>
+
+            <!-- LEFT WALL: BRICK -->
+            <g class="interactive" onclick="openZoom('wall')">
+                <rect x="70" y="140" width="140" height="170" fill="transparent" stroke="none" /> <!-- CLICK CATCHER -->
+                <rect x="90" y="160" width="40" height="20" fill="#1a1a24" stroke="#050505"/>
+                <rect x="130" y="160" width="40" height="20" fill="#1a1a24" stroke="#050505"/>
+                <rect x="110" y="180" width="40" height="20" fill="#1a1a24" stroke="#050505"/>
+                <!-- Darker brick -->
+                <rect id="suspicious-brick-room" x="100" y="200" width="40" height="20" fill="#2d3748" stroke="#050505"/>
+            </g>
+
+            <!-- CENTER FLOOR: VENT -->
+            <g class="interactive" onclick="openZoom('vent')">
+                <!-- CLICK CATCHER ברור שממוקם במרכז החדר, רחוק מסרגל הכלים -->
+                <polygon points="380,455 620,455 670,520 330,520" fill="transparent" stroke="none" /> 
+                <!-- פתח מואר וברור בצבע מתכת כסוף -->
+                <polygon points="400,460 600,460 640,510 360,510" fill="#475569" stroke="#cbd5e1" stroke-width="4"/>
+                <!-- סורגים שחורים עבים -->
+                <line x1="440" y1="460" x2="410" y2="510" stroke="#0f172a" stroke-width="7"/>
+                <line x1="500" y1="460" x2="500" y2="510" stroke="#0f172a" stroke-width="7"/>
+                <line x1="560" y1="460" x2="590" y2="510" stroke="#0f172a" stroke-width="7"/>
+                <!-- ברגים נוצצים -->
+                <circle cx="415" cy="475" r="5" fill="#f8fafc" stroke="#000" stroke-width="2"/>
+                <circle cx="585" cy="475" r="5" fill="#f8fafc" stroke="#000" stroke-width="2"/>
+                <circle cx="385" cy="500" r="5" fill="#f8fafc" stroke="#000" stroke-width="2"/>
+                <circle cx="615" cy="500" r="5" fill="#f8fafc" stroke="#000" stroke-width="2"/>
+            </g>
+        </svg>
+
+        <svg class="scene" id="scene-tunnel" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice">
+            <rect width="1000" height="600" fill="#050505" />
+            <polygon points="0,0 300,200 300,400 0,600" fill="#111" />
+            <polygon points="1000,0 700,200 700,400 1000,600" fill="#111" />
+            <polygon points="300,200 700,200 700,400 300,400" fill="#0a0a0a" />
+            <polygon points="0,600 300,400 700,400 1000,600" fill="#151515" />
+            
+            <!-- Bloody Text Clue (Moved to ceiling so it won't be cropped on mobile) -->
+            <text x="500" y="120" fill="#ff4444" font-size="34" font-family="monospace" font-weight="bold" text-anchor="middle" transform="rotate(-1 500 120)" filter="drop-shadow(0 0 8px rgba(255,0,0,0.8))">דם... שמיים... ורק אז אדמה.</text>
+
+            <!-- Wire Cutter on floor (Moved up and centered to avoid inventory bar & screen cropping) -->
+            <g id="cutter-item-floor" class="interactive" onclick="collectItem('cutter')" transform="translate(600, 400) rotate(-15) scale(1.8)">
+                <rect x="-30" y="-30" width="80" height="80" fill="transparent" /> <!-- HUGE CLICK CATCHER -->
+                <path d="M0,0 L10,20 L20,0 Z" fill="#64748b" />
+                <rect x="8" y="20" width="4" height="20" fill="#ef4444" />
+                <circle cx="10" cy="20" r="3" fill="#333" />
+            </g>
+
+            <!-- Navigation Buttons -->
+            <!-- Forward to Control Room -->
+            <g class="interactive pulse-red" onclick="switchScene('control')" transform="translate(350, 200)">
+                <rect x="-20" y="0" width="340" height="150" fill="transparent" /> <!-- CLICK CATCHER -->
+                <polygon points="180,20 280,75 180,130" fill="#333" stroke="#777" stroke-width="4"/>
+                <rect x="50" y="45" width="140" height="60" fill="#333" stroke="#777" stroke-width="4"/>
+                <text x="130" y="83" fill="#fff" font-size="26" font-weight="bold" text-anchor="middle">המשך הלאה</text>
+            </g>
+            
+            <!-- Back to Cell -->
+            <g class="interactive" onclick="switchScene('cell')" transform="translate(150, 430)">
+                <rect x="-10" y="-10" width="220" height="80" fill="transparent" /> <!-- CLICK CATCHER -->
+                <rect x="0" y="0" width="200" height="60" fill="#222" rx="10" stroke="#aaa" stroke-width="3"/>
+                <text x="100" y="38" fill="#fff" font-size="22" font-weight="bold" text-anchor="middle">⬅ חזור לתא</text>
+            </g>
+        </svg>
+
+        <svg class="scene" id="scene-control" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice">
+            <rect width="1000" height="600" fill="#0f172a" />
+            
+            <!-- Vault Door -->
+            <g id="vault-door" class="interactive" onclick="checkVaultDoor()" style="transition: transform 3s ease-in-out; transform-origin: left;">
+                <rect x="250" y="50" width="500" height="500" fill="#334155" rx="20" stroke="#0f172a" stroke-width="10"/>
+                <circle cx="500" cy="300" r="150" fill="#475569" stroke="#1e293b" stroke-width="20"/>
+                <line x1="500" y1="100" x2="500" y2="500" stroke="#94a3b8" stroke-width="15"/>
+                <line x1="300" y1="300" x2="700" y2="300" stroke="#94a3b8" stroke-width="15"/>
+                <circle cx="500" cy="300" r="40" fill="#cbd5e1" />
+                <rect x="680" y="280" width="40" height="40" fill="#111" />
+                <circle id="maglock-light" cx="700" cy="300" r="10" fill="#ef4444" class="pulse-red" />
+            </g>
+
+            <!-- Electrical Panel -->
+            <g class="interactive" onclick="openZoom('panel')" transform="translate(800, 200)">
+                <rect x="-20" y="-20" width="160" height="240" fill="transparent" /> <!-- CLICK CATCHER -->
+                <rect width="120" height="200" fill="#1e293b" stroke="#000" stroke-width="4" rx="5"/>
+                <rect x="10" y="10" width="100" height="40" fill="#000" />
+                <text x="60" y="35" fill="#ef4444" font-size="14" font-family="monospace" font-weight="bold" text-anchor="middle">DANGER</text>
+                <circle cx="60" cy="120" r="30" fill="#0f172a" stroke="#333" stroke-width="2"/>
+                <path d="M 45 105 L 75 135 M 45 135 L 75 105" stroke="#ef4444" stroke-width="6"/> 
+            </g>
+
+            <!-- Exit Portal (Hidden initially) -->
+            <g id="exit-portal" class="interactive" onclick="winGame()" style="display:none; opacity:0; transition: opacity 2s;">
+                <rect x="250" y="50" width="500" height="500" fill="#fef08a" />
+                <text x="500" y="300" fill="#854d0e" font-size="50" font-weight="bold" text-anchor="middle">צא לחופשי!</text>
+            </g>
+
+            <!-- Back Button -->
+            <g class="interactive" onclick="switchScene('tunnel')" transform="translate(150, 430)">
+                <rect x="-20" y="-20" width="240" height="90" fill="transparent" /> <!-- CLICK CATCHER -->
+                <rect width="200" height="50" fill="#333" rx="8" stroke="#555" stroke-width="2"/>
+                <text x="100" y="32" fill="#fff" font-size="18" text-anchor="middle" font-weight="bold">⬅ חזור למנהרה</text>
+            </g>
+        </svg>
+
+        <div id="vignette"></div>
+
+        
+        <!-- ZOOM: NOTE -->
+        <div id="zoom-note" class="zoom-overlay">
+            <button class="close-btn" onclick="closeZoom()">✕</button>
+            <div class="bg-amber-100 p-8 w-[500px] max-w-full shadow-2xl rotate-1" style="font-family: 'Courier Prime', Courier, monospace; color: #333;">
+                <h3 class="text-3xl font-bold mb-4 border-b-2 border-gray-500 pb-2 text-red-900">יומן מטופל 402</h3>
+                <p class="text-xl leading-relaxed mb-4 font-bold">
+                    ד"ר קליין השתגע. הניסויים שלו באגף הסגור יצאו מכלל שליטה. הוא הפעיל את פרוטוקול 'נעילת חירום' ורתך את דלתות הפלדה מבחוץ. אנחנו לכודים.
+                </p>
+                <p class="text-lg leading-relaxed mb-4">
+                    הדרך היחידה החוצה היא דרך סורג תעלת האוורור שממוסמר לרצפה, שמוביל למערכת החשמל.
+                </p>
+                <p class="text-lg leading-relaxed mb-4">
+                    הסתרתי את המפתח למגירה מאחורי הלבנה הכהה והרופפת בקיר. במגירה יש פנס. בלי הפנס, החושך בתעלה בלתי עביר. 
+                </p>
+                <p class="text-lg leading-relaxed mb-4 font-bold">
+                    כדי לנטרל את המגנט בדלת הכספת הגדולה שבסוף המנהרה, זכור את המשפט: 
+                    <br><br>
+                    <span class="text-red-700 bg-red-100 px-2">דם</span> קודם,<br>
+                    <span class="text-blue-700 bg-blue-100 px-2">שמיים</span> אחר כך,<br>
+                    ורק בסוף <span class="text-green-700 bg-green-100 px-2">אדמה</span>. 
+                </p>
+            </div>
+        </div>
+
+        <!-- ZOOM: BED -->
+        <div id="zoom-bed" class="zoom-overlay">
+            <button class="close-btn" onclick="closeZoom()">✕</button>
+            <svg width="600" height="400" viewBox="0 0 600 400">
+                <rect width="600" height="400" fill="#2d3748" />
+                <g id="screwdriver-item" class="interactive" onclick="collectItem('screwdriver')" style="display:none;">
+                    <rect x="250" y="100" width="100" height="200" fill="transparent" /> <!-- CLICK CATCHER -->
+                    <rect x="290" y="150" width="20" height="100" fill="#cbd5e1" />
+                    <rect x="280" y="250" width="40" height="60" fill="#eab308" rx="5"/>
+                </g>
+                <g class="interactive" onclick="movePillow()" id="zoom-pillow-group" style="transition: transform 0.5s ease-in-out;">
+                    <rect x="50" y="30" width="500" height="340" fill="transparent" /> <!-- CLICK CATCHER -->
+                    <rect id="zoom-pillow" x="100" y="80" width="400" height="240" fill="#718096" rx="40" stroke="#4a5568" stroke-width="4" />
+                </g>
+            </svg>
+        </div>
+
+        <!-- ZOOM: WALL (Brick puzzle) -->
+        <div id="zoom-wall" class="zoom-overlay">
+            <button class="close-btn" onclick="closeZoom()">✕</button>
+            <svg width="600" height="400" viewBox="0 0 600 400">
+                <rect width="600" height="400" fill="#111" />
+                <g id="key-item" class="interactive" onclick="collectItem('key')" style="display:none;">
+                    <rect x="250" y="100" width="100" height="200" fill="transparent" /> <!-- CLICK CATCHER -->
+                    <circle cx="300" cy="150" r="25" fill="none" stroke="#eab308" stroke-width="8"/>
+                    <rect x="296" y="175" width="8" height="70" fill="#eab308" />
+                    <rect x="304" y="220" width="25" height="8" fill="#eab308" />
+                    <rect x="304" y="240" width="20" height="8" fill="#eab308" />
+                </g>
+                <!-- Bricks -->
+                <rect x="100" y="50" width="200" height="100" fill="#1a1a24" stroke="#050505" stroke-width="4"/>
+                <rect x="300" y="50" width="200" height="100" fill="#1a1a24" stroke="#050505" stroke-width="4"/>
+                <rect x="50" y="150" width="200" height="100" fill="#1a1a24" stroke="#050505" stroke-width="4"/>
+                <rect x="450" y="150" width="200" height="100" fill="#1a1a24" stroke="#050505" stroke-width="4"/>
+                <rect x="150" y="250" width="200" height="100" fill="#1a1a24" stroke="#050505" stroke-width="4"/>
+                <rect x="350" y="250" width="200" height="100" fill="#1a1a24" stroke="#050505" stroke-width="4"/>
+                
+                <g class="interactive" onclick="interactBrick()">
+                    <rect id="brick-click-catcher" x="250" y="150" width="200" height="100" fill="transparent" /> <!-- CLICK CATCHER -->
+                    <rect id="zoom-suspicious-brick" x="250" y="150" width="200" height="100" fill="#2d3748" stroke="#050505" stroke-width="4" style="transition: opacity 0.5s, transform 0.5s;" />
+                </g>
+            </svg>
+        </div>
+
+        <!-- ZOOM: DESK -->
+        <div id="zoom-desk" class="zoom-overlay">
+            <button class="close-btn" onclick="closeZoom()">✕</button>
+            <svg width="600" height="400" viewBox="0 0 600 400">
+                <rect width="600" height="400" fill="#1a202c" />
+                <g id="flashlight-item" class="interactive" onclick="collectItem('flashlight')" style="display:none; opacity: 0; transition: opacity 0.5s;">
+                    <rect x="230" y="60" width="140" height="240" fill="transparent" /> <!-- CLICK CATCHER -->
+                    <rect x="270" y="100" width="60" height="150" fill="#333" rx="10"/>
+                    <rect x="260" y="80" width="80" height="40" fill="#111" rx="5"/>
+                    <circle cx="300" cy="210" r="15" fill="#ef4444"/>
+                </g>
+                <g id="zoom-drawer" class="interactive" onclick="interactDrawer()" style="transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);">
+                    <rect x="50" y="0" width="500" height="350" fill="#3a4556" stroke="#000" stroke-width="8"/>
+                    <rect x="200" y="40" width="200" height="25" fill="#1a202c" rx="10" />
+                    <circle cx="300" cy="120" r="15" fill="#111" />
+                    <rect x="295" y="120" width="10" height="25" fill="#111" />
+                </g>
+                <g class="interactive" onclick="openZoom('note')">
+                    <rect x="420" y="0" width="150" height="120" fill="transparent" /> <!-- CLICK CATCHER -->
+                    <rect x="450" y="20" width="80" height="60" fill="#fef3c7" transform="rotate(-15 450 20)" />
+                    <text x="490" y="55" fill="#000" font-family="monospace" font-size="16" font-weight="bold" pointer-events="none" text-anchor="middle">קרא אותי</text>
+                </g>
+            </svg>
+        </div>
+
+        <!-- ZOOM: VENT -->
+        <div id="zoom-vent" class="zoom-overlay">
+            <button class="close-btn" onclick="closeZoom()">✕</button>
+            <svg width="600" height="400" viewBox="0 0 600 400">
+                <rect width="600" height="400" fill="#0a0a0a" />
+                <g class="interactive" onclick="enterVent()">
+                    <rect x="100" y="50" width="400" height="300" fill="#000" />
+                    <text id="vent-dark-text" x="300" y="200" fill="#333" font-size="20" text-anchor="middle" pointer-events="none">לחיצה כאן תכניס אותך למנהרה</text>
+                </g>
+                <g id="zoom-grate" class="interactive" onclick="interactGrate()" style="transition: transform 1s, opacity 1s; transform-origin: top left;">
+                    <rect x="80" y="30" width="440" height="340" fill="transparent"/> <!-- CLICK CATCHER -->
+                    <rect x="80" y="30" width="440" height="340" fill="transparent" stroke="#1a202c" stroke-width="20"/>
+                    <line x1="150" y1="30" x2="150" y2="370" stroke="#1a202c" stroke-width="15"/>
+                    <line x1="225" y1="30" x2="225" y2="370" stroke="#1a202c" stroke-width="15"/>
+                    <line x1="300" y1="30" x2="300" y2="370" stroke="#1a202c" stroke-width="15"/>
+                    <line x1="375" y1="30" x2="375" y2="370" stroke="#1a202c" stroke-width="15"/>
+                    <line x1="450" y1="30" x2="450" y2="370" stroke="#1a202c" stroke-width="15"/>
+                    <circle id="screw-1" cx="100" cy="50" r="10" fill="#64748b"/>
+                    <circle id="screw-2" cx="500" cy="50" r="10" fill="#64748b"/>
+                    <circle id="screw-3" cx="100" cy="350" r="10" fill="#64748b"/>
+                    <circle id="screw-4" cx="500" cy="350" r="10" fill="#64748b"/>
+                </g>
+            </svg>
+        </div>
+
+        <!-- ZOOM: PANEL (Wire Puzzle) -->
+        <div id="zoom-panel" class="zoom-overlay">
+            <button class="close-btn" onclick="closeZoom()">✕</button>
+            <div class="bg-gray-900 p-8 border-8 border-red-900 rounded-lg relative w-[500px] text-center">
+                <h2 class="text-3xl mb-1 font-bold text-white tracking-widest">מערכת נעילת חירום</h2>
+                <p class="text-gray-400 text-lg mb-5 border-b border-gray-700 pb-2">חתוך את החוטים בסדר הנכון כדי לנטרל את המגנט.</p>
+                
+                <div class="bg-black p-6 rounded border-4 border-gray-700 relative h-64 flex justify-between items-center px-10">
+                    <svg width="100%" height="100%" viewBox="0 0 200 200" style="position:absolute; top:0; left:0; overflow: visible;">
+                        <!-- Connectors -->
+                        <rect x="-5" y="35" width="25" height="30" fill="#333" rx="4" stroke="#555" stroke-width="2"/>
+                        <rect x="-5" y="85" width="25" height="30" fill="#333" rx="4" stroke="#555" stroke-width="2"/>
+                        <rect x="-5" y="135" width="25" height="30" fill="#333" rx="4" stroke="#555" stroke-width="2"/>
+                        <rect x="180" y="35" width="25" height="30" fill="#333" rx="4" stroke="#555" stroke-width="2"/>
+                        <rect x="180" y="85" width="25" height="30" fill="#333" rx="4" stroke="#555" stroke-width="2"/>
+                        <rect x="180" y="135" width="25" height="30" fill="#333" rx="4" stroke="#555" stroke-width="2"/>
+
+                        <!-- Red Wire -->
+                        <path id="wire-red" d="M 10 50 C 60 10, 140 10, 190 50" stroke="#ef4444" class="wire" stroke-linecap="round" onclick="cutWire('red')" />
+                        <!-- Blue Wire -->
+                        <path id="wire-blue" d="M 10 100 C 80 140, 120 140, 190 100" stroke="#3b82f6" class="wire" stroke-linecap="round" onclick="cutWire('blue')" />
+                        <!-- Green Wire -->
+                        <path id="wire-green" d="M 10 150 C 60 190, 140 110, 190 150" stroke="#22c55e" class="wire" stroke-linecap="round" onclick="cutWire('green')" />
+                    </svg>
+                </div>
+                <p id="panel-status" class="mt-4 font-bold text-2xl text-yellow-500 h-8">ממתין לפעולה...</p>
+            </div>
+        </div>
+
+        <div id="screen-win" class="fullscreen-screen" style="background: linear-gradient(to bottom, #38bdf8, #bae6fd);">
+            <svg width="100%" height="100%" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" style="position:absolute; top:0; left:0; z-index:-1;">
+                <circle cx="800" cy="150" r="80" fill="#fef08a" />
+                <polygon points="0,600 300,200 600,600" fill="#166534" />
+                <polygon points="400,600 700,300 1000,600" fill="#15803d" />
+                <rect x="0" y="500" width="1000" height="100" fill="#4ade80" />
+            </svg>
+            <h1 class="text-7xl font-black text-green-900 mb-6 drop-shadow-md">הצלחת לברוח!</h1>
+            <p class="text-3xl text-green-800 mb-4 font-bold bg-white/70 px-8 py-3 rounded-full shadow-lg">זמן שנותר: <span id="final-time"></span></p>
+            <p class="text-2xl text-gray-800 font-bold mt-6 bg-white/70 px-6 py-2 rounded shadow-lg">נמלטת מהמוסד של ד"ר קליין. אתה חופשי.</p>
+            <button onclick="location.reload()" class="mt-10 px-12 py-5 bg-green-700 hover:bg-green-600 text-white rounded-lg font-bold text-3xl shadow-2xl transition-transform hover:scale-105 border-4 border-green-900 cursor-pointer pointer-events-auto">שחק שוב</button>
+        </div>
+
+        <div id="screen-lose" class="fullscreen-screen" style="background-color: #450a0a;">
+            <h1 class="text-7xl font-black text-red-500 mb-6 drop-shadow-md">הזמן נגמר...</h1>
+            <p class="text-3xl text-red-300 mb-10 font-bold">ד"ר קליין מצא אותך.</p>
+            <button onclick="location.reload()" class="mt-6 px-10 py-4 bg-red-900 hover:bg-red-700 text-white rounded-lg font-bold text-2xl border-4 border-red-500 shadow-xl cursor-pointer pointer-events-auto">נסה שוב</button>
+        </div>
+
+    </div>
+
+    <script>
+        const state = {
+            inventory: [], 
+            selectedItem: null,
+            pillowMoved: false, 
+            brickRemoved: false, 
+            drawerOpen: false,
+            screwsRemoved: 0, 
+            grateOpen: false,
+            doorOpen: false,
+            wireSequence: [], 
+            expectedSequence: ['red', 'blue', 'green'], // דם, שמיים, אדמה
+            timeLeft: 300, 
+            timerActive: true
+        };
+
+        const itemIcons = {
+            'screwdriver': '<svg viewBox="0 0 100 100"><rect x="45" y="10" width="10" height="40" fill="#cbd5e1"/><rect x="40" y="50" width="20" height="40" fill="#eab308" rx="2"/></svg>',
+            'key': '<svg viewBox="0 0 100 100"><circle cx="50" cy="30" r="15" fill="none" stroke="#eab308" stroke-width="6"/><rect x="47" y="45" width="6" height="40" fill="#eab308"/><rect x="53" y="65" width="15" height="6" fill="#eab308"/><rect x="53" y="75" width="10" height="6" fill="#eab308"/></svg>',
+            'flashlight': '<svg viewBox="0 0 100 100"><rect x="35" y="20" width="30" height="60" fill="#333" rx="5"/><rect x="30" y="10" width="40" height="15" fill="#111" rx="2"/><circle cx="50" cy="65" r="8" fill="#ef4444"/></svg>',
+            'cutter': '<svg viewBox="0 0 100 100"><path d="M30,20 L50,60 L70,20 Z" fill="#64748b"/><rect x="45" y="60" width="10" height="30" fill="#ef4444"/></svg>'
+        };
+
+        function showToast(msg, color = 'white') {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg; 
+            toast.style.color = color;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2500);
+        }
+
+        function switchScene(sceneId) {
+            document.querySelectorAll('.scene').forEach(el => el.classList.remove('active'));
+            document.getElementById('scene-' + sceneId).classList.add('active');
+        }
+
+        function openZoom(id) {
+            if(id === 'panel' && state.doorOpen) return;
+            document.getElementById('zoom-' + id).classList.add('active');
+        }
+        
+        function closeZoom() {
+            document.querySelectorAll('.zoom-overlay').forEach(el => el.classList.remove('active'));
+        }
+
+        function collectItem(itemId) {
+            if (!state.inventory.includes(itemId)) {
+                state.inventory.push(itemId);
+                
+                if (itemId === 'screwdriver') document.getElementById('screwdriver-item').style.display = 'none';
+                if (itemId === 'key') document.getElementById('key-item').style.display = 'none';
+                if (itemId === 'flashlight') document.getElementById('flashlight-item').style.display = 'none';
+                if (itemId === 'cutter') document.getElementById('cutter-item-floor').style.display = 'none';
+                
+                showToast('אספת פריט חדש! אל תשכח ללחוץ עליו בתיק כדי להשתמש בו.', '#10b981');
+                renderInventory();
+                if(itemId !== 'cutter') closeZoom(); 
+            }
+        }
+
+        function renderInventory() {
+            const bar = document.getElementById('inventory-bar');
+            bar.innerHTML = '';
+            for (let i = 0; i < 4; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'inv-slot';
+                if (state.inventory[i]) {
+                    const itemId = state.inventory[i];
+                    slot.innerHTML = itemIcons[itemId];
+                    if (state.selectedItem === itemId) slot.classList.add('selected');
+                    slot.onclick = (e) => {
+                        e.stopPropagation();
+                        state.selectedItem = state.selectedItem === itemId ? null : itemId;
+                        renderInventory();
+                    };
+                }
+                bar.appendChild(slot);
+            }
+        }
+
+        function movePillow() {
+            const group = document.getElementById('zoom-pillow-group');
+            if (!state.pillowMoved) {
+                group.style.transform = 'translate(-120px, -50px) rotate(-10deg)';
+                state.pillowMoved = true;
+                if (!state.inventory.includes('screwdriver')) document.getElementById('screwdriver-item').style.display = 'block';
+            } else {
+                group.style.transform = 'translate(0, 0) rotate(0deg)';
+                state.pillowMoved = false;
+            }
+        }
+
+        function interactBrick() {
+            if (state.brickRemoved) return;
+            
+            if (state.inventory.includes('screwdriver') && state.selectedItem !== 'screwdriver') {
+                showToast('יש לך מברג! בחר אותו מהתיק למטה קודם.', '#eab308');
+                return;
+            }
+
+            if (state.selectedItem === 'screwdriver') {
+                const brick = document.getElementById('zoom-suspicious-brick');
+                const catcher = document.getElementById('brick-click-catcher');
+                brick.style.transform = 'translateY(150px) rotate(15deg)';
+                brick.style.opacity = '0';
+                if(catcher) catcher.style.pointerEvents = 'none'; // מונע חסימה של לחיצה על המפתח
+                state.brickRemoved = true;
+                showToast('הוצאת את הלבנה', '#10b981');
+                document.getElementById('suspicious-brick-room').style.fill = '#000'; 
+                if (!state.inventory.includes('key')) document.getElementById('key-item').style.display = 'block';
+            } else {
+                const brick = document.getElementById('zoom-suspicious-brick');
+                brick.classList.remove('shake'); void brick.offsetWidth; brick.classList.add('shake');
+                showToast('הלבנה תקועה. צריך כלי חזק לחלץ אותה.', '#ef4444');
+            }
+        }
+
+        function interactDrawer() {
+            if (state.drawerOpen) return;
+            
+            if (state.inventory.includes('key') && state.selectedItem !== 'key') {
+                showToast('יש לך מפתח! בחר אותו מהתיק למטה קודם.', '#eab308');
+                return;
+            }
+
+            if (state.selectedItem === 'key') {
+                const drawer = document.getElementById('zoom-drawer');
+                state.drawerOpen = true;
+                showToast('המגירה נפתחה!', '#10b981');
+                drawer.style.transform = 'translateY(150px)';
+                if (!state.inventory.includes('flashlight')) {
+                    const fl = document.getElementById('flashlight-item');
+                    fl.style.display = 'block';
+                    setTimeout(() => fl.style.opacity = '1', 500);
+                }
+            } else {
+                const drawer = document.getElementById('zoom-drawer');
+                drawer.classList.remove('shake'); void drawer.offsetWidth; drawer.classList.add('shake');
+                showToast('המגירה נעולה בחור מנעול קטן.', '#ef4444');
+            }
+        }
+
+        function interactGrate() {
+            if (state.grateOpen) return;
+            
+            if (state.inventory.includes('screwdriver') && state.selectedItem !== 'screwdriver') {
+                showToast('יש לך מברג! בחר אותו מהתיק למטה כדי להבריג.', '#eab308');
+                return;
+            }
+
+            if (state.selectedItem === 'screwdriver') {
+                state.screwsRemoved++;
+                document.getElementById('screw-' + state.screwsRemoved).style.display = 'none';
+                
+                if (state.screwsRemoved >= 4) {
+                    state.grateOpen = true;
+                    const grate = document.getElementById('zoom-grate');
+                    grate.style.transform = 'translateX(100%) rotate(20deg)';
+                    grate.style.opacity = '0';
+                    showToast('הסורג נפתח!', '#10b981');
+                } else {
+                    showToast(`הוסר בורג (${state.screwsRemoved}/4)`, '#eab308');
+                }
+            } else {
+                const grate = document.getElementById('zoom-grate');
+                grate.classList.remove('shake'); void grate.offsetWidth; grate.classList.add('shake');
+                showToast('מוברג חזק. צריך מברג.', '#ef4444');
+            }
+        }
+
+        function enterVent() {
+            if (!state.grateOpen) {
+                showToast('הסורג מפריע. אי אפשר להיכנס.', '#ef4444');
+                return;
+            }
+            if (state.inventory.includes('flashlight') && state.selectedItem !== 'flashlight') {
+                showToast('חשוך שם! בחר את הפנס מהתיק למטה לפני שאתה יורד.', '#eab308');
+                return;
+            }
+            if (state.selectedItem === 'flashlight') {
+                closeZoom();
+                switchScene('tunnel');
+                showToast('נכנסת למנהרת האוורור', '#10b981');
+            } else {
+                document.getElementById('vent-dark-text').style.fill = '#ef4444';
+                setTimeout(() => document.getElementById('vent-dark-text').style.fill = '#333', 1000);
+                showToast('חשוך מדי! השתמש בפנס.', '#ef4444');
+            }
+        }
+
+        function checkVaultDoor() {
+            if (!state.doorOpen) {
+                const door = document.getElementById('vault-door');
+                door.classList.remove('shake'); void door.offsetWidth; door.classList.add('shake');
+                showToast('המנעול המגנטי פעיל. חפש את לוח החשמל לנטרול.', '#ef4444');
+            }
+        }
+
+        function cutWire(color) {
+            if(state.doorOpen) return;
+
+            if (!state.inventory.includes('cutter')) {
+                showToast('אי אפשר לחתוך חוטים בידיים. חפש כלי עבודה במנהרה.', '#ef4444');
+                return;
+            }
+            
+            if (state.selectedItem !== 'cutter') {
+                showToast('בחר את הקאטר מהתיק למטה לפני שאתה חותך!', '#eab308');
+                return;
+            }
+
+            if (state.wireSequence.includes(color)) return; 
+
+            const wireElem = document.getElementById('wire-' + color);
+            wireElem.classList.add('cut');
+            state.wireSequence.push(color);
+
+            const status = document.getElementById('panel-status');
+            
+            const currentIndex = state.wireSequence.length - 1;
+            if (state.wireSequence[currentIndex] !== state.expectedSequence[currentIndex]) {
+                status.innerText = "שגיאת מערכת! -60 שניות";
+                status.className = "mt-4 font-bold text-2xl text-red-500 h-8";
+                state.timeLeft = Math.max(1, state.timeLeft - 60);
+                updateTimerDisplay();
+                
+                setTimeout(() => {
+                    state.wireSequence = [];
+                    document.querySelectorAll('.wire').forEach(w => w.classList.remove('cut'));
+                    status.innerText = "ממתין לפעולה...";
+                    status.className = "mt-4 font-bold text-2xl text-yellow-500 h-8";
+                }, 1500);
+                return;
+            }
+
+            if (state.wireSequence.length === 3) {
+                status.innerText = "מגנט נוטרל בהצלחה!";
+                status.className = "mt-4 font-bold text-2xl text-green-500 h-8";
+                document.getElementById('maglock-light').classList.remove('pulse-red');
+                document.getElementById('maglock-light').style.fill = '#22c55e'; 
+                
+                setTimeout(() => {
+                    closeZoom();
+                    openVaultDoor();
+                }, 1500);
+            } else {
+                status.innerText = `מעגל ${state.wireSequence.length}/3 מנותק`;
+                status.className = "mt-4 font-bold text-2xl text-blue-400 h-8";
+            }
+        }
+
+        function openVaultDoor() {
+            state.doorOpen = true;
+            state.timerActive = false;
+            const door = document.getElementById('vault-door');
+            door.style.transform = 'perspective(1200px) rotateY(-100deg)';
+            
+            setTimeout(() => {
+                const portal = document.getElementById('exit-portal');
+                portal.style.display = 'block';
+                void portal.offsetWidth;
+                portal.style.opacity = '1';
+                showToast('הדלת פתוחה! לחץ עליה כדי לצאת.', '#10b981');
+            }, 1000);
+        }
+
+        function winGame() {
+            document.getElementById('final-time').innerText = formatTime(state.timeLeft);
+            document.getElementById('screen-win').style.display = 'flex';
+        }
+
+        function loseGame() {
+            state.timerActive = false;
+            document.getElementById('screen-lose').style.display = 'flex';
+        }
+
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function updateTimerDisplay() {
+            const display = document.getElementById('timer-display');
+            display.innerText = formatTime(state.timeLeft);
+            if (state.timeLeft <= 60) {
+                display.classList.add('danger');
+            } else {
+                display.classList.remove('danger');
+            }
+        }
+
+        const timerInterval = setInterval(() => {
+            if (!state.timerActive) return;
+            state.timeLeft--;
+            updateTimerDisplay();
+            
+            if (state.timeLeft <= 0) {
+                clearInterval(timerInterval);
+                loseGame();
+            }
+        }, 1000);
+
+        // Init UI
+        renderInventory();
+        updateTimerDisplay();
+
+    </script>
+</body>
+</html>
